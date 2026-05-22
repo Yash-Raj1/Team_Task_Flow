@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import axiosInstance from '../api/axiosInstance'
 import { useAuth } from '../hooks/useAuth'
+import MemberAISummary from '../components/MemberAISummary'
 import {
   Card,
   CardContent,
@@ -12,8 +13,8 @@ import {
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Label } from '../components/ui/Label'
-import { Badge } from '../components/ui/Badge'
 import { Separator } from '../components/ui/Separator'
+import { Badge } from '../components/ui/Badge'
 import {
   Select,
   SelectTrigger,
@@ -29,7 +30,6 @@ import {
   DialogDescription,
   DialogFooter,
 } from '../components/ui/Dialog'
-import { Avatar, AvatarFallback } from '../components/ui/Avatar'
 import {
   ChevronRight,
   Trash2,
@@ -45,12 +45,14 @@ export default function ProjectSettingsPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const [project, setProject] = useState(null)
+  const [allTasks, setAllTasks] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [projectForm, setProjectForm] = useState({ name: '', description: '' })
   const [isUpdating, setIsUpdating] = useState(false)
   const [memberEmail, setMemberEmail] = useState('')
   const [memberRole, setMemberRole] = useState('MEMBER')
   const [isAddingMember, setIsAddingMember] = useState(false)
+  const [updatingRoleFor, setUpdatingRoleFor] = useState(null)
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
 
@@ -58,9 +60,13 @@ export default function ProjectSettingsPage() {
     await Promise.resolve()
     try {
       setIsLoading(prev => !prev ? true : prev)
-      const res = await axiosInstance.get(`/projects/${id}`)
-      const p = res.data.data
+      const [projectRes, tasksRes] = await Promise.all([
+        axiosInstance.get(`/projects/${id}`),
+        axiosInstance.get(`/projects/${id}/tasks`),
+      ])
+      const p = projectRes.data.data
       setProject(p)
+      setAllTasks(tasksRes.data.data || [])
       setProjectForm({ name: p.name || '', description: p.description || '' })
     } catch {
       toast.error('Failed to load project settings')
@@ -113,18 +119,6 @@ export default function ProjectSettingsPage() {
     }
   }
 
-  const handleRemoveMember = async (memberId) => {
-    try {
-      await axiosInstance.delete(`/projects/${id}/members/${memberId}`)
-      toast.success('Member removed!')
-      fetchProject()
-    } catch (error) {
-      toast.error(
-        error.response?.data?.message || 'Failed to remove member'
-      )
-    }
-  }
-
   const handleDeleteProject = async () => {
     try {
       setIsDeleting(true)
@@ -140,17 +134,33 @@ export default function ProjectSettingsPage() {
     }
   }
 
-  const getInitials = (name) => {
-    if (!name) return '?'
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2)
+  const handleRemoveMember = async (memberId) => {
+    try {
+      await axiosInstance.delete(`/projects/${id}/members/${memberId}`)
+      toast.success('Member removed!')
+      fetchProject()
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to remove member')
+    }
+  }
+
+  const handleUpdateMemberRole = async (memberId, role) => {
+    try {
+      setUpdatingRoleFor(memberId)
+      await axiosInstance.patch(`/projects/${id}/members/${memberId}`, { role })
+      toast.success('Member role updated!')
+      fetchProject()
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || 'Failed to update member role'
+      )
+    } finally {
+      setUpdatingRoleFor(null)
+    }
   }
 
   const members = project?.members || []
+  const isAdmin = user?.id && members.find((m) => m.user_id === user.id && m.role === 'ADMIN')
 
   if (isLoading) {
     return (
@@ -275,43 +285,47 @@ export default function ProjectSettingsPage() {
 
           {/* Member list */}
           <div className="space-y-3">
-            {members.map((m, i) => (
-              <div
-                key={m.user_id || i}
-                className="flex items-center justify-between p-3 rounded-xl bg-slate-800/30 hover:bg-slate-800/50 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <Avatar className="w-9 h-9">
-                    <AvatarFallback className="text-xs">
-                      {getInitials(m.name)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <p className="text-sm font-medium text-white">
-                      {m.name || 'Unknown'}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {m.email || ''}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={m.role === 'ADMIN' ? 'admin' : 'member'}>
-                    {m.role}
+            {members.map((member) => (
+              <div key={member.user_id} className="space-y-2">
+                <MemberAISummary
+                  member={member}
+                  memberTasks={allTasks.filter((t) => t.assigned_to_id === member.user_id)}
+                />
+                <div className="flex items-center justify-end gap-2 px-1">
+                  <Badge variant={member.role === 'ADMIN' ? 'admin' : 'member'}>
+                    {member.role}
                   </Badge>
-                  {m.user_id !== user?.id && (
-                    <button
-                      onClick={() =>
-                        handleRemoveMember(m.user_id)
-                      }
-                      className="p-1.5 rounded-md text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                  {member.user_id !== user?.id && member.user_id !== project?.owner_id && (
+                    <Select
+                      value={member.role}
+                      onValueChange={(value) => handleUpdateMemberRole(member.user_id, value)}
+                      disabled={updatingRoleFor === member.user_id}
                     >
-                      <UserMinus className="w-4 h-4" />
+                      <SelectTrigger className="h-8 w-28">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ADMIN">Admin</SelectItem>
+                        <SelectItem value="MEMBER">Member</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {member.user_id !== user?.id && (
+                    <button
+                      onClick={() => handleRemoveMember(member.user_id)}
+                      className="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-400"
+                    >
+                      <UserMinus className="h-4 w-4" />
                     </button>
                   )}
                 </div>
               </div>
             ))}
+            {!isAdmin && (
+              <p className="text-xs text-slate-500">
+                AI member summaries are intended for project admins.
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>

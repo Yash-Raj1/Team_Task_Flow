@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react'
 import axiosInstance from '../api/axiosInstance'
 import { useAuth } from '../hooks/useAuth'
+import { useAI } from '../hooks/useAI'
+import AIResult from '../components/ui/AIResult'
+import DemoChecklist from '../components/ui/DemoChecklist'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
@@ -20,6 +23,7 @@ const statusLabel = { TODO: 'To Do', IN_PROGRESS: 'In Progress', DONE: 'Done' }
 
 export default function DashboardPage() {
   const { user } = useAuth()
+  const briefingAI = useAI()
   const [stats, setStats] = useState(null)
   const [tasks, setTasks] = useState([])
   const [isLoading, setIsLoading] = useState(true)
@@ -99,6 +103,54 @@ export default function DashboardPage() {
   const isOverdue = (dateString) => {
     if (!dateString) return false
     return new Date(dateString) < new Date()
+  }
+
+  function buildBriefingPrompt() {
+    const name = user?.name || 'Team member'
+    const openTasks = tasks.filter((t) => t.status !== 'DONE')
+    const myOpenCount = openTasks.length
+    const myOverdueTasks = tasks.filter(
+      (t) => t.due_date && new Date(t.due_date) < new Date() && t.status !== 'DONE'
+    )
+    const myDoneThisWeek = tasks.filter((t) => {
+      if (t.status !== 'DONE' || !t.updated_at) return false
+      const updated = new Date(t.updated_at).getTime()
+      const now = Date.now()
+      return now - updated <= 7 * 24 * 60 * 60 * 1000
+    })
+    const highPriorityList =
+      openTasks
+        .filter((t) => t.priority === 'HIGH')
+        .map(
+          (t) =>
+            `${t.title} (due: ${t.due_date ? new Date(t.due_date).toLocaleDateString() : 'no date'})`
+        )
+        .join(', ') || 'none'
+
+    const isAdminUser = user?.role === 'ADMIN'
+
+    if (isAdminUser) {
+      return `You are a project manager assistant. Plain text only. No markdown, no bullet points.
+
+Team summary:
+Total open tasks across all projects: ${myOpenCount}
+Tasks overdue: ${myOverdueTasks.length}
+Completed this week: ${myDoneThisWeek.length}
+
+Write a 3-4 sentence executive daily briefing. What needs the most attention today?
+Sound direct, clear, and practical.`
+    }
+
+    return `You are a helpful work assistant. Plain text only. No markdown, no bullet points.
+
+Name: ${name}
+Open tasks: ${myOpenCount}
+Overdue tasks: ${myOverdueTasks.length}
+Completed this week: ${myDoneThisWeek.length}
+High priority tasks: ${highPriorityList}
+
+Write a 3-4 sentence personalized daily briefing. What is most urgent? Mention overdue items if any.
+End with one short encouraging line.`
   }
 
   return (
@@ -282,6 +334,47 @@ export default function DashboardPage() {
           )}
         </CardContent>
       </Card>
+
+      <div className="mt-8 rounded-xl border border-white/10 bg-white/5 p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-white">Daily Briefing</h3>
+            <p className="text-xs text-white/40">
+              Your personalized AI summary for today
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {briefingAI.result && (
+              <button
+                onClick={briefingAI.clear}
+                className="rounded px-3 py-1.5 text-xs text-white/40 transition-colors hover:text-white/70"
+              >
+                Clear
+              </button>
+            )}
+            <button
+              onClick={() => briefingAI.run(buildBriefingPrompt())}
+              disabled={briefingAI.loading}
+              className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {briefingAI.loading
+                ? 'Generating...'
+                : briefingAI.result
+                ? 'Regenerate'
+                : 'Generate Briefing'}
+            </button>
+          </div>
+        </div>
+
+        <AIResult
+          loading={briefingAI.loading}
+          result={briefingAI.result}
+          error={briefingAI.error}
+          label="Today's Briefing"
+        />
+      </div>
+
+      <DemoChecklist />
     </div>
   )
 }

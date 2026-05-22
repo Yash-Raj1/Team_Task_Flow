@@ -38,6 +38,12 @@ export const addMemberSchema = z.object({
   }),
 });
 
+export const updateMemberRoleSchema = z.object({
+  role: z.enum(['ADMIN', 'MEMBER'], {
+    errorMap: () => ({ message: 'Role must be ADMIN or MEMBER' }),
+  }),
+});
+
 // ── Controllers ─────────────────────────────────────────────────────
 
 /**
@@ -291,6 +297,57 @@ export async function removeMember(req, res, next) {
     if (error) throw error;
 
     return sendSuccess(res, null, 'Member removed successfully.');
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * PATCH /api/projects/:id/members/:userId
+ * Update a member's role in the project. Cannot change project owner's role.
+ */
+export async function updateMemberRole(req, res, next) {
+  try {
+    const { id: projectId, userId } = req.params;
+    const { role } = req.body;
+
+    const { data: project, error: projError } = await supabase
+      .from('projects')
+      .select('owner_id')
+      .eq('id', projectId)
+      .single();
+
+    if (projError) throw projError;
+
+    if (project.owner_id === userId) {
+      return sendError(res, 'Cannot change the project owner role.', 403);
+    }
+
+    const { data: membership, error: membershipError } = await supabase
+      .from('project_members')
+      .select('id, role, user_id')
+      .eq('project_id', projectId)
+      .eq('user_id', userId)
+      .single();
+
+    if (membershipError || !membership) {
+      return sendError(res, 'Member not found in this project.', 404);
+    }
+
+    const { data: updatedMembership, error: updateError } = await supabase
+      .from('project_members')
+      .update({ role })
+      .eq('id', membership.id)
+      .select('id, role, user_id')
+      .single();
+
+    if (updateError) throw updateError;
+
+    return sendSuccess(
+      res,
+      updatedMembership,
+      'Member role updated successfully.'
+    );
   } catch (err) {
     next(err);
   }

@@ -9,10 +9,12 @@ import {
   updateProject,
   deleteProject,
   addMember,
+  updateMemberRole,
   removeMember,
   createProjectSchema,
   updateProjectSchema,
   addMemberSchema,
+  updateMemberRoleSchema,
 } from '../controllers/projectController.js';
 
 const router = Router();
@@ -37,6 +39,14 @@ router.delete('/:id', requireProjectRole('ADMIN'), deleteProject);
 
 // POST   /api/projects/:id/members       – add member
 router.post('/:id/members', requireProjectRole('ADMIN'), validate(addMemberSchema), addMember);
+
+// PATCH  /api/projects/:id/members/:userId – update member role
+router.patch(
+  '/:id/members/:userId',
+  requireProjectRole('ADMIN'),
+  validate(updateMemberRoleSchema),
+  updateMemberRole
+);
 
 // DELETE /api/projects/:id/members/:userId – remove member
 router.delete('/:id/members/:userId', requireProjectRole('ADMIN'), removeMember);

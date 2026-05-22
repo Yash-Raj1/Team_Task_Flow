@@ -3,23 +3,23 @@
 @tailwind utilities;
 
 :root {
-  --primary: #6366f1;
-  --primary-hover: #4f46e5;
-  --primary-light: #818cf8;
-  --accent: #14b8a6;
-  --accent-hover: #0d9488;
-  --accent-light: #2dd4bf;
-  --violet: #14b8a6;
-  --background: #0f172a;
-  --background-secondary: #1e293b;
-  --surface: rgba(30, 41, 59, 0.8);
-  --surface-light: rgba(51, 65, 85, 0.6);
+  --primary: #06b6d4;
+  --primary-hover: #0891b2;
+  --primary-light: #22d3ee;
+  --accent: #10b981;
+  --accent-hover: #059669;
+  --accent-light: #34d399;
+  --violet: #10b981;
+  --background: #0b1220;
+  --background-secondary: #162235;
+  --surface: rgba(22, 34, 53, 0.82);
+  --surface-light: rgba(37, 56, 84, 0.62);
   --text-primary: #f8fafc;
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
   --border: rgba(148, 163, 184, 0.15);
   --border-hover: rgba(148, 163, 184, 0.3);
-  --ring: rgba(99, 102, 241, 0.5);
+  --ring: rgba(6, 182, 212, 0.5);
 
   /* Status colors */
   --status-todo: #3b82f6;
@@ -76,7 +76,7 @@ body {
 
 /* Selection */
 ::selection {
-  background: rgba(99, 102, 241, 0.3);
+  background: rgba(6, 182, 212, 0.3);
   color: white;
 }
 
@@ -97,7 +97,7 @@ body {
   }
 
   .gradient-primary {
-    background: linear-gradient(135deg, #6366f1, #14b8a6);
+    background: linear-gradient(135deg, #06b6d4, #10b981);
   }
 
   .gradient-border {
@@ -113,7 +113,7 @@ body {
     inset: 0;
     border-radius: inherit;
     padding: 1px;
-    background: linear-gradient(135deg, rgba(99, 102, 241, 0.4), rgba(20, 184, 166, 0.4), rgba(99, 102, 241, 0.1));
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.42), rgba(16, 185, 129, 0.42), rgba(6, 182, 212, 0.12));
     -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
@@ -121,7 +121,7 @@ body {
   }
 
   .text-gradient {
-    background: linear-gradient(135deg, #6366f1, #14b8a6, #2dd4bf);
+    background: linear-gradient(135deg, #06b6d4, #10b981, #34d399);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -129,13 +129,13 @@ body {
 
   /* Glow effects */
   .glow-primary {
-    box-shadow: 0 0 20px rgba(99, 102, 241, 0.15),
-                0 0 40px rgba(99, 102, 241, 0.05);
+    box-shadow: 0 0 20px rgba(6, 182, 212, 0.15),
+                0 0 40px rgba(6, 182, 212, 0.05);
   }
 
   .glow-primary-hover:hover {
-    box-shadow: 0 0 30px rgba(99, 102, 241, 0.25),
-                0 0 60px rgba(99, 102, 241, 0.1);
+    box-shadow: 0 0 30px rgba(6, 182, 212, 0.25),
+                0 0 60px rgba(6, 182, 212, 0.1);
   }
 
   /* Background patterns */
@@ -174,12 +174,12 @@ button, a, input, select, textarea {
 /* Light theme overrides */
 .light {
   color-scheme: light;
-  --primary: #4f46e5;
-  --primary-hover: #3730a3;
-  --primary-light: #6366f1;
-  --accent: #0d9488;
-  --accent-hover: #0f766e;
-  --accent-light: #14b8a6;
+  --primary: #0891b2;
+  --primary-hover: #0e7490;
+  --primary-light: #06b6d4;
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-light: #10b981;
   --background: #f8fafc;
   --background-secondary: #f1f5f9;
   --surface: rgba(255, 255, 255, 0.85);
@@ -189,7 +189,7 @@ button, a, input, select, textarea {
   --text-muted: #64748b;
   --border: rgba(15, 23, 42, 0.08);
   --border-hover: rgba(15, 23, 42, 0.15);
-  --ring: rgba(79, 70, 229, 0.3);
+  --ring: rgba(8, 145, 178, 0.3);
 }
 
 /* Global utility overrides for light mode class */

@@ -32,6 +32,16 @@ export default function LoginPage() {
     }
   }
 
+  const fillDemoAdmin = () => {
+    setEmail('demo.admin@taskflow.local')
+    setPassword('Demo@123456')
+  }
+
+  const fillDemoMember = () => {
+    setEmail('demo.member@taskflow.local')
+    setPassword('Demo@123456')
+  }
+
   return (
     <div className="min-h-screen flex items-center justify-center relative overflow-hidden bg-background">
       {/* Animated background */}
@@ -57,6 +67,25 @@ export default function LoginPage() {
             <CardDescription>
               Enter your credentials to continue
             </CardDescription>
+            <div className="mt-3 rounded-lg border border-indigo-500/20 bg-indigo-500/10 p-3">
+              <p className="text-xs font-medium text-indigo-300">Demo Quick Login</p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={fillDemoAdmin}
+                  className="rounded border border-white/10 px-2.5 py-1 text-xs text-white/70 hover:bg-white/10"
+                >
+                  Fill Admin
+                </button>
+                <button
+                  type="button"
+                  onClick={fillDemoMember}
+                  className="rounded border border-white/10 px-2.5 py-1 text-xs text-white/70 hover:bg-white/10"
+                >
+                  Fill Member
+                </button>
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">

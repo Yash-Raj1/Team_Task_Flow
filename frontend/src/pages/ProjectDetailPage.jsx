@@ -46,6 +46,8 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { useAI } from '../hooks/useAI'
+import AIResult from '../components/ui/AIResult'
 
 const STATUSES = [
   { value: 'TODO', label: 'To Do', variant: 'todo' },
@@ -213,6 +215,16 @@ export default function ProjectDetailPage() {
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
+  const [aiPanelOpen, setAiPanelOpen] = useState(false)
+  const [activeReport, setActiveReport] = useState(null)
+  const [splitterInput, setSplitterInput] = useState('')
+  const [splitTasks, setSplitTasks] = useState([])
+
+  const descAI = useAI()
+  const splitterAI = useAI()
+  const progressAI = useAI()
+  const blockersAI = useAI()
+  const nextStepsAI = useAI()
 
   const isAdmin = project?.members?.find(
     (m) => m.user_id === user?.id && m.role === 'ADMIN'
@@ -251,6 +263,9 @@ export default function ProjectDetailPage() {
       status: 'TODO',
     })
     setIsTaskModalOpen(true)
+    setSplitTasks([])
+    setSplitterInput('')
+    descAI.clear()
   }
 
   const openEditTask = (task) => {
@@ -264,7 +279,25 @@ export default function ProjectDetailPage() {
       status: task.status || 'TODO',
     })
     setIsTaskModalOpen(true)
+    descAI.clear()
   }
+
+  useEffect(() => {
+    if (descAI.result) {
+      setTaskForm((prev) => ({ ...prev, description: descAI.result }))
+    }
+  }, [descAI.result])
+
+  useEffect(() => {
+    if (!splitterAI.result) return
+    try {
+      const cleaned = splitterAI.result.replace(/```json|```/g, '').trim()
+      const parsed = JSON.parse(cleaned)
+      if (Array.isArray(parsed)) setSplitTasks(parsed)
+    } catch {
+      setSplitTasks([])
+    }
+  }, [splitterAI.result])
 
   const handleTaskSubmit = async (e) => {
     e.preventDefault()
@@ -294,6 +327,143 @@ export default function ProjectDetailPage() {
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  async function handleWriteDescription() {
+    const title = taskForm.title
+    if (!title.trim()) return
+
+    await descAI.run(
+      `Write a clear, concise 2-sentence task description for a software or AI project task.
+Task title: "${title}"
+Plain text only. No markdown, no bullet points. Sound professional but direct.`
+    )
+  }
+
+  async function createTaskFromAI(task) {
+    const payload = {
+      title: task.title,
+      description: task.description || null,
+      priority: ['HIGH', 'MEDIUM', 'LOW'].includes(task.priority)
+        ? task.priority
+        : 'MEDIUM',
+      assigned_to_id: null,
+      due_date: null,
+    }
+    await axiosInstance.post(`/projects/${id}/tasks`, payload)
+  }
+
+  async function handleAddSplitTask(task, index) {
+    try {
+      await createTaskFromAI(task)
+      setSplitTasks((prev) => prev.filter((_, idx) => idx !== index))
+      toast.success('Subtask added!')
+      fetchProject()
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to add subtask')
+    }
+  }
+
+  async function handleAddAllSplitTasks() {
+    try {
+      for (const task of splitTasks) {
+        await createTaskFromAI(task)
+      }
+      setSplitTasks([])
+      setSplitterInput('')
+      toast.success('All subtasks added!')
+      fetchProject()
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to add subtasks')
+    }
+  }
+
+  async function handleSplitTask() {
+    if (!splitterInput.trim()) return
+    await splitterAI.run(
+      `You are a project planning assistant.
+Break this large task into 4-6 smaller, actionable subtasks.
+
+Task: "${splitterInput}"
+Project context: software and AI development project
+
+Return ONLY a JSON array of objects, nothing else.
+Format: [{"title":"subtask title","priority":"HIGH|MEDIUM|LOW","description":"one sentence"}]`
+    )
+  }
+
+  function runProgressReport() {
+    setActiveReport('progress')
+    const taskList =
+      tasks
+        ?.map(
+          (t) =>
+            `${t.title} - ${t.status} (assigned: ${t.assigned_to?.name || 'unassigned'})`
+        )
+        .join('\n') || 'No tasks yet'
+
+    progressAI.run(
+      `Project: "${project?.name || 'Unknown project'}"
+Tasks:
+${taskList}
+
+Plain text only. No markdown, no bullets.
+Write a 4-5 sentence summary of project progress. What has been completed, what is in progress, what is pending.
+Be factual and specific based on the task data above.`
+    )
+  }
+
+  function runBlockersReport() {
+    setActiveReport('blockers')
+    const overdue =
+      tasks
+        ?.filter(
+          (t) =>
+            t.due_date && new Date(t.due_date) < new Date() && t.status !== 'DONE'
+        )
+        .map((t) => t.title)
+        .join(', ') || 'none'
+    const longRunning =
+      tasks
+        ?.filter((t) => t.status === 'IN_PROGRESS')
+        .map((t) => t.title)
+        .join(', ') || 'none'
+
+    blockersAI.run(
+      `Project: "${project?.name || 'Unknown project'}"
+Overdue tasks: ${overdue}
+Currently in progress (potential bottlenecks): ${longRunning}
+
+Plain text only. No markdown. 3-4 sentences.
+Identify the main risks and blockers based on this data.
+What is most likely causing delays? What should be escalated?`
+    )
+  }
+
+  function runNextStepsReport() {
+    setActiveReport('nextsteps')
+    const done =
+      tasks?.filter((t) => t.status === 'DONE').map((t) => t.title).join(', ') ||
+      'none'
+    const inProgress =
+      tasks
+        ?.filter((t) => t.status === 'IN_PROGRESS')
+        .map((t) => t.title)
+        .join(', ') || 'none'
+    const todo =
+      tasks?.filter((t) => t.status === 'TODO').map((t) => t.title).join(', ') ||
+      'none'
+
+    nextStepsAI.run(
+      `Project: "${project?.name || 'Unknown project'}"
+Completed: ${done}
+In progress: ${inProgress}
+Not started: ${todo}
+
+Plain text only. 2-3 sentences.
+Based on what is done and what is in progress, what should the team prioritize next?
+Be specific and actionable. Do not repeat what is already in progress.`
+    )
   }
 
   const handleStatusChange = async (taskId, newStatus) => {
@@ -370,6 +540,12 @@ export default function ProjectDetailPage() {
           )}
         </div>
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setAiPanelOpen(true)}
+            className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-1.5 text-xs font-medium text-indigo-400 transition-colors hover:bg-indigo-500/20"
+          >
+            AI Assist
+          </button>
           {isAdmin && (
             <Button onClick={openCreateTask} className="gap-2">
               <Plus className="w-4 h-4" /> Add Task
@@ -618,7 +794,17 @@ export default function ProjectDetailPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="task-desc">Description</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="task-desc">Description</Label>
+                <button
+                  type="button"
+                  onClick={handleWriteDescription}
+                  disabled={descAI.loading || !taskForm.title}
+                  className="rounded px-2 py-1 text-xs text-indigo-400 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {descAI.loading ? 'Generating...' : 'Write with AI'}
+                </button>
+              </div>
               <textarea
                 id="task-desc"
                 placeholder="Task description..."
@@ -629,6 +815,7 @@ export default function ProjectDetailPage() {
                 className="flex min-h-[80px] w-full rounded-lg border border-white/[0.08] bg-slate-800/50 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-primary-500/50 resize-none"
                 rows={3}
               />
+              {descAI.error && <p className="text-xs text-red-400">{descAI.error}</p>}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -709,6 +896,89 @@ export default function ProjectDetailPage() {
                 />
               </div>
             </div>
+
+            {!editingTask && (
+              <div className="mt-4 rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-4">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-indigo-400">
+                  Smart Task Splitter
+                </p>
+                <p className="mb-3 text-xs text-white/40">
+                  Describe a big task and AI will break it into subtasks.
+                </p>
+
+                <div className="flex gap-2">
+                  <input
+                    value={splitterInput}
+                    onChange={(e) => setSplitterInput(e.target.value)}
+                    placeholder="e.g. Build the user authentication system"
+                    className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSplitTask}
+                    disabled={splitterAI.loading || !splitterInput.trim()}
+                    className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    {splitterAI.loading ? '...' : 'Split'}
+                  </button>
+                </div>
+
+                {splitterAI.loading && (
+                  <div className="mt-3 space-y-2">
+                    <div className="h-3 w-full animate-pulse rounded bg-white/10" />
+                    <div className="h-3 w-4/5 animate-pulse rounded bg-white/10" />
+                    <div className="h-3 w-3/5 animate-pulse rounded bg-white/10" />
+                  </div>
+                )}
+
+                {splitterAI.error && (
+                  <p className="mt-2 text-xs text-red-400">{splitterAI.error}</p>
+                )}
+
+                {splitTasks.length > 0 && (
+                  <div className="mt-3 space-y-2">
+                    {splitTasks.map((task, i) => (
+                      <div
+                        key={`${task.title}-${i}`}
+                        className="flex items-start justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                      >
+                        <div className="flex-1">
+                          <p className="text-sm font-medium text-white">{task.title}</p>
+                          <p className="text-xs text-white/40">{task.description}</p>
+                        </div>
+                        <div className="ml-3 flex items-center gap-2">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
+                              task.priority === 'HIGH'
+                                ? 'bg-red-500/20 text-red-400'
+                                : task.priority === 'MEDIUM'
+                                ? 'bg-amber-500/20 text-amber-400'
+                                : 'bg-white/10 text-white/40'
+                            }`}
+                          >
+                            {task.priority}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAddSplitTask(task, i)}
+                            className="rounded px-2 py-1 text-xs text-indigo-400 transition-colors hover:bg-indigo-500/20"
+                          >
+                            + Add
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={handleAddAllSplitTasks}
+                      className="w-full rounded-lg border border-indigo-500/30 py-2 text-xs font-medium text-indigo-400 transition-colors hover:bg-indigo-500/10"
+                    >
+                      Add All {splitTasks.length} Tasks
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             <DialogFooter className="pt-4">
               <Button
                 type="button"
@@ -757,6 +1027,83 @@ export default function ProjectDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {aiPanelOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm"
+          onClick={() => setAiPanelOpen(false)}
+        />
+      )}
+
+      <div
+        className={`fixed right-0 top-0 z-50 flex h-full w-80 flex-col border-l border-white/10 bg-[#0f0f14] transition-transform duration-300 ease-in-out ${
+          aiPanelOpen ? 'translate-x-0' : 'translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+          <div>
+            <p className="text-sm font-semibold text-white">AI Assist</p>
+            <p className="text-xs text-white/40">{project?.name}</p>
+          </div>
+          <button
+            onClick={() => setAiPanelOpen(false)}
+            className="rounded p-1 text-white/40 transition-colors hover:text-white"
+          >
+            X
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-2 p-4">
+          <button
+            onClick={runProgressReport}
+            disabled={progressAI.loading}
+            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-left text-sm text-white/80 transition-colors hover:bg-white/10 disabled:opacity-50"
+          >
+            Summarize Progress
+          </button>
+          <button
+            onClick={runBlockersReport}
+            disabled={blockersAI.loading}
+            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-left text-sm text-white/80 transition-colors hover:bg-white/10 disabled:opacity-50"
+          >
+            Find Blockers
+          </button>
+          <button
+            onClick={runNextStepsReport}
+            disabled={nextStepsAI.loading}
+            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-left text-sm text-white/80 transition-colors hover:bg-white/10 disabled:opacity-50"
+          >
+            Suggest Next Steps
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 pb-4">
+          {activeReport === 'progress' && (
+            <AIResult
+              loading={progressAI.loading}
+              result={progressAI.result}
+              error={progressAI.error}
+              label="Progress Summary"
+            />
+          )}
+          {activeReport === 'blockers' && (
+            <AIResult
+              loading={blockersAI.loading}
+              result={blockersAI.result}
+              error={blockersAI.error}
+              label="Blockers and Risks"
+            />
+          )}
+          {activeReport === 'nextsteps' && (
+            <AIResult
+              loading={nextStepsAI.loading}
+              result={nextStepsAI.result}
+              error={nextStepsAI.error}
+              label="Suggested Next Steps"
+            />
+          )}
+        </div>
+      </div>
     </div>
   )
 }

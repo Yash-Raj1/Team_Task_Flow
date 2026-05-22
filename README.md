@@ -203,3 +203,42 @@ This builds static assets into the `frontend/dist` directory.
 1. Configure two services on Railway: One for the backend and one for the frontend.
 2. In the backend service, set environmental variables matching the backend `.env`. The `Procfile` at the root of `backend/` tells Railway to execute `node server.js`.
 3. In the frontend service, set the `VITE_API_URL` pointing to the public URL of the deployed backend service.
+
+---
+
+## Demo Mode (For Video Recording)
+
+Use this when you want realistic sample data and a fast demo setup.
+
+### 1. Seed Demo Data
+
+From `backend/` run:
+
+```bash
+npm run seed:demo
+```
+
+This creates:
+- 3 demo users
+- 2 demo projects (`DEMO - AI Launch Sprint`, `DEMO - Mobile App Revamp`)
+- pre-populated tasks in TODO / IN_PROGRESS / DONE with mixed priorities and dates
+
+### 2. Demo Credentials
+
+- Admin: `demo.admin@taskflow.local` / `Demo@123456`
+- Member: `demo.member@taskflow.local` / `Demo@123456`
+
+You can also use the **Demo Quick Login** buttons on the Sign In page.
+
+### 3. Suggested Recording Flow
+
+1. Sign in as demo admin.
+2. Open `DEMO - AI Launch Sprint`.
+3. Show task creation with **Write with AI**.
+4. Show **Smart Task Splitter** and add generated subtasks.
+5. Open **AI Assist** panel and generate:
+   - Progress summary
+   - Blockers report
+   - Next steps
+6. Go to Dashboard and generate **Daily Briefing**.
+7. Open Project Settings and show **Member AI Summary** cards.
